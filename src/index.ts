@@ -51,6 +51,9 @@ export {
 export { startStaticServer } from "./server/static-host.js";
 export * from "./lint/dom-layout-lint.js";
 export * from "./evidence/trimmer.js";
+export * from "./ux/schema.js";
+export { runUxAudit } from "./ux/runner.js";
+export { computeContrastRatio, alphaComposite } from "./ux/contrast.js";
 
 export async function check(
   userConfig: UserUILevelConfig = {},

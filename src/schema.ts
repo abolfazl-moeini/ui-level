@@ -270,3 +270,133 @@ export const ConfigSchema = z.object({
 
 export type UILevelConfig = z.infer<typeof ConfigSchema>;
 export type UserUILevelConfig = z.input<typeof ConfigSchema>;
+
+export const UxSeveritySchema = z.union([
+  z.literal(0),
+  z.literal(1),
+  z.literal(2),
+  z.literal(3),
+  z.literal(4),
+]);
+export type UxSeverity = z.infer<typeof UxSeveritySchema>;
+
+export const UxSeverityLabelSchema = z.enum([
+  "info",
+  "minor",
+  "major",
+  "critical",
+  "blocker",
+]);
+export type UxSeverityLabel = z.infer<typeof UxSeverityLabelSchema>;
+
+export const SEVERITY_TO_LABEL: Record<UxSeverity, UxSeverityLabel> = {
+  0: "info",
+  1: "minor",
+  2: "major",
+  3: "critical",
+  4: "blocker",
+};
+
+export const LABEL_TO_SEVERITY: Record<UxSeverityLabel, UxSeverity> = {
+  info: 0,
+  minor: 1,
+  major: 2,
+  critical: 3,
+  blocker: 4,
+};
+
+export const UxStepSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("click"),
+    selector: z.string().min(1),
+    timeoutMs: z.number().int().positive().optional(),
+  }),
+  z.object({
+    action: z.literal("fill"),
+    selector: z.string().min(1),
+    value: z.string(),
+  }),
+  z.object({
+    action: z.literal("wait"),
+    ms: z.number().int().nonnegative(),
+  }),
+  z.object({
+    action: z.literal("assertFocus"),
+    expectedSelector: z.string().min(1),
+  }),
+  z.object({
+    action: z.literal("assertEffect"),
+    selector: z.string().min(1),
+    expect: z.enum(["url-change", "dom-change", "toast"]),
+    toastSelector: z.string().optional(),
+    timeoutMs: z.number().int().positive().optional(),
+  }),
+]);
+export type UxStep = z.infer<typeof UxStepSchema>;
+
+export const UxFindingSchema = z.object({
+  id: z.string(),
+  fingerprint: z.string().length(16),
+  rule: z.string().min(1),
+  severity: UxSeveritySchema,
+  severityLabel: UxSeverityLabelSchema,
+  principle: z.string().min(1),
+  viewport: z.string().min(1),
+  selector: z.string().min(1),
+  bounds: GeometryRectSchema.optional(),
+  evidence: z.record(z.string(), z.unknown()),
+  cssRuleSource: CssRuleSourceSchema.optional(),
+  fixHint: z.string().min(1),
+});
+export type UxFinding = z.infer<typeof UxFindingSchema>;
+
+export const UxViewportSchema = z.object({
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+});
+export type UxViewport = z.infer<typeof UxViewportSchema>;
+
+export const UxAuditOptionsSchema = z.object({
+  targetUrl: z.string().min(1),
+  root: z.string().optional(),
+  storageState: z.string().optional(),
+  viewports: z.array(UxViewportSchema).min(1).default([{ width: 1280, height: 800 }]),
+  expectedDir: z.enum(["rtl", "ltr"]).default("rtl"),
+  expectedFontFamily: z.string().optional(),
+  containers: z.array(z.string()).default([]),
+  siblingGroups: z.array(z.string()).default([]),
+  ignoreOverlapSelectors: z.array(z.string()).optional(),
+  tolerancePx: z.number().nonnegative().optional(),
+  steps: z.array(UxStepSchema).default([]),
+  failOn: z.array(z.string()).default(["blocker", "critical"]),
+  outDir: z.string().optional(),
+  annotate: z.boolean().default(true),
+  cdpInspect: z.boolean().default(true),
+  daemon: z.boolean().default(false),
+});
+export type UxAuditOptions = z.input<typeof UxAuditOptionsSchema>;
+export type ParsedUxAuditOptions = z.infer<typeof UxAuditOptionsSchema>;
+
+export const UxAuditCountsSchema = z.object({
+  blocker: z.number().int().nonnegative(),
+  critical: z.number().int().nonnegative(),
+  major: z.number().int().nonnegative(),
+  minor: z.number().int().nonnegative(),
+  info: z.number().int().nonnegative(),
+  total: z.number().int().nonnegative(),
+});
+
+export const UxAuditResultSchema = z.object({
+  ok: z.boolean(),
+  targetUrl: z.string(),
+  timestamp: z.string(),
+  durationMs: z.number().nonnegative(),
+  score: z.number().min(0).max(100),
+  counts: UxAuditCountsSchema,
+  viewports: z.array(z.string()),
+  findings: z.array(UxFindingSchema),
+  trimmed: z.record(z.string(), z.unknown()),
+  annotatedScreenshots: z.record(z.string(), z.string()),
+  summary: z.string(),
+});
+export type UxAuditResult = z.infer<typeof UxAuditResultSchema>;

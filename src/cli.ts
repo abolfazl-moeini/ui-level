@@ -5,6 +5,8 @@ import path from "node:path";
 import { check } from "./index.js";
 import { resolveBrowserExecutable, launchBrowser } from "./browser/resolver.js";
 import { runDomLayoutLint, type DomLayoutLintResult } from "./lint/dom-layout-lint.js";
+import { runUxAudit } from "./ux/runner.js";
+import type { UxAuditResult } from "./ux/schema.js";
 import { trimSuiteEvidence } from "./evidence/trimmer.js";
 import { findProjectRoot, startStaticServer, type StaticServerInstance } from "./server/static-host.js";
 import {
@@ -105,6 +107,26 @@ async function ensureWarmDaemon(): Promise<boolean> {
   return false;
 }
 
+function readCliBuildId(): string {
+  if (process.env.UI_LEVEL_BUILD_ID) return process.env.UI_LEVEL_BUILD_ID;
+  try {
+    const metaUrl = new URL("./build-meta.json", import.meta.url);
+    const meta = JSON.parse(fs.readFileSync(metaUrl, "utf8")) as { buildId?: string };
+    if (meta.buildId) return meta.buildId;
+  } catch {
+    // Ignore when build-meta.json is absent
+  }
+  return "1.3.0-dev";
+}
+
+if (
+  (process.argv.includes("--version") || process.argv.includes("-V")) &&
+  process.argv.includes("--json")
+) {
+  console.log(JSON.stringify({ name: "ui-level", version: "1.3.0", buildId: readCliBuildId() }));
+  process.exit(0);
+}
+
 program
   .name("ui-level")
   .description("Deterministic visual & CSS spec regression engine for modern UI workflows")
@@ -135,6 +157,7 @@ program
   .option("--auto-noise-mask", "Triple-shot noise masking to ignore animated/moving elements")
   .option("--common-area", "Compare overlapping common area min(w1, w2) x min(h1, h2)")
   .option("--daemon", "Use background daemon for sub-350ms warm execution")
+  .option("--no-daemon", "Disable background daemon and run in-process")
   .option("--compact", "Compact JSON output using trimSuiteEvidence")
   .option("--json", "Output pure JSON DeltaPacket to stdout")
   .action(async (options, cmd) => {
@@ -228,7 +251,7 @@ program
 
       let result: DeltaPacket;
 
-      if (options.daemon) {
+      if (options.daemon && process.env.UI_LEVEL_NO_DAEMON !== "1") {
         const cwd = process.cwd();
         const daemonPayload: UserUILevelConfig = {
           ...mergedConfig,
@@ -384,6 +407,9 @@ program
 
       if (opts.foreground) {
         await startDaemon(async (payload, browser) => {
+          if (payload && payload.__action === "ux") {
+            return runUxAudit(payload.options || {}, browser);
+          }
           return check(payload, browser);
         });
         console.log(`Daemon listening at ${getDaemonSocketPath()}`);
@@ -544,6 +570,99 @@ program
     } finally {
       if (browser) await browser.close().catch(() => {});
       if (server) await server.close().catch(() => {});
+    }
+  });
+
+program
+  .command("ux")
+  .description("Run deterministic, zero-LLM UX audit (contrast, targets, focus, density, RTL, steps)")
+  .requiredOption("-t, --target <url|file>", "Target URL or local HTML file")
+  .option("--root <dir>", "Project root directory for local HTML files")
+  .option("--storage-state <file>", "Playwright storageState JSON file for authenticated pages")
+  .option("--viewports <list>", "Comma-separated viewports, e.g. 1280x800,390x844", "1280x800")
+  .option("--steps <file>", "JSON file containing interactive UxStep[] array")
+  .option("--expected-dir <rtl|ltr>", "Expected document reading direction", "rtl")
+  .option("--expected-font <family>", "Expected loaded webfont family name")
+  .option("--fail-on <rules>", "Comma-separated severities or rule IDs to fail on", "blocker,critical")
+  .option("--out <dir>", "Output directory for annotated PNG screenshots")
+  .option("--no-annotate", "Disable annotated screenshot generation")
+  .option("--no-cdp", "Disable lazy CDP CSS rule lookup")
+  .option("--daemon", "Use the warm background Chromium daemon")
+  .option("--json", "Output result as JSON")
+  .action(async (options) => {
+    try {
+      const splitCsv = (val?: string) =>
+        val
+          ? val
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : [];
+
+      const viewports = splitCsv(options.viewports).map(parseViewportFlag);
+      if (viewports.length === 0) {
+        throw new Error("At least one valid --viewports entry (e.g. 1280x800) is required.");
+      }
+
+      let steps: any[] = [];
+      if (options.steps) {
+        const stepsPath = path.resolve(options.steps);
+        if (!fs.existsSync(stepsPath)) {
+          throw new Error(`Steps file not found: ${options.steps}`);
+        }
+        steps = JSON.parse(fs.readFileSync(stepsPath, "utf8"));
+      }
+
+      const uxOptions = {
+        targetUrl: options.target,
+        ...(options.root ? { root: options.root } : {}),
+        ...(options.storageState ? { storageState: options.storageState } : {}),
+        viewports,
+        steps,
+        expectedDir: (options.expectedDir === "ltr" ? "ltr" : "rtl") as "ltr" | "rtl",
+        ...(options.expectedFont ? { expectedFontFamily: options.expectedFont } : {}),
+        failOn: splitCsv(options.failOn),
+        ...(options.out ? { outDir: options.out } : {}),
+        annotate: options.annotate !== false,
+        cdpInspect: options.cdp !== false,
+      };
+
+      let result: UxAuditResult;
+      const canUseDaemon =
+        options.daemon &&
+        process.env.UI_LEVEL_NO_DAEMON !== "1" &&
+        (await ensureWarmDaemon());
+
+      if (canUseDaemon) {
+        result = (await sendDaemonRequest({ __action: "ux", options: uxOptions })) as UxAuditResult;
+      } else {
+        result = await runUxAudit(uxOptions);
+      }
+
+      if (options.json) {
+        console.log(JSON.stringify(result, null, 2));
+      } else {
+        console.log(
+          `\n=== ui-level UX Audit: ${result.ok ? "\x1b[32mPASS\x1b[0m" : "\x1b[31mFAIL\x1b[0m"} (score: ${result.score}/100) ===`
+        );
+        console.log(`  ${result.summary}`);
+        for (const f of result.findings.slice(0, 15)) {
+          console.log(`  [${f.severityLabel.toUpperCase()}] ${f.id} ${f.rule} (${f.viewport}) ${f.selector} — ${f.fixHint}`);
+        }
+        if (result.findings.length > 15) {
+          console.log(`  ... and ${result.findings.length - 15} more findings (use --json for full output).`);
+        }
+        console.log("");
+      }
+
+      process.exit(result.ok ? 0 : 1);
+    } catch (err: any) {
+      if (options.json) {
+        console.log(JSON.stringify({ ok: false, error: err.message }, null, 2));
+      } else {
+        console.error(`\x1b[31mUX audit failed: ${err.message}\x1b[0m`);
+      }
+      process.exit(2);
     }
   });
 

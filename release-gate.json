@@ -1,0 +1,40 @@
+{
+  "spec_project": "ui-level",
+  "revision": "6713ebd",
+  "artifact_path": "/var/folders/vq/5d6pdzk93b39mndcmkhzx6jw0000gn/T/lydian-rg-ui-level-1796326977681/pack/ui-level-1.3.0.tgz",
+  "artifact_digest": "sha256:d60f6c0e584b86c9df471f88efb04b2c0341593a2e9a0b16dc2011a8049f39ea",
+  "expected_build_id": "ui-level-6713ebd-mx7ypaq9",
+  "running_build_id": "ui-level-6713ebd-mx7ypaq9",
+  "decision": {
+    "decision": "approved",
+    "checked_at": "2026-12-03T19:43:21.881Z",
+    "revision": "6713ebd",
+    "expected_digests": [
+      "sha256:d60f6c0e584b86c9df471f88efb04b2c0341593a2e9a0b16dc2011a8049f39ea"
+    ],
+    "required_count": 2,
+    "passed_count": 2,
+    "flaky_scenarios": [],
+    "rejections": []
+  },
+  "scenario_results": [
+    {
+      "id": "tarball-html-positive-check",
+      "environment": "clean-npm-tarball-chromium",
+      "artifact_digest": "sha256:d60f6c0e584b86c9df471f88efb04b2c0341593a2e9a0b16dc2011a8049f39ea",
+      "running_build_id": "ui-level-6713ebd-mx7ypaq9",
+      "status": "passed",
+      "detail": "passed",
+      "evidence": "/Users/moeini/Dev/ui-level/release-gate.json"
+    },
+    {
+      "id": "tarball-html-negative-geometry",
+      "environment": "clean-npm-tarball-chromium",
+      "artifact_digest": "sha256:d60f6c0e584b86c9df471f88efb04b2c0341593a2e9a0b16dc2011a8049f39ea",
+      "running_build_id": "ui-level-6713ebd-mx7ypaq9",
+      "status": "passed",
+      "detail": "passed",
+      "evidence": "/Users/moeini/Dev/ui-level/release-gate.json"
+    }
+  ]
+}

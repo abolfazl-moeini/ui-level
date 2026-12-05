@@ -1,0 +1,28 @@
+schema_version: 1
+project: ui-level
+artifact:
+  build_cmd: "mkdir -p {tmp}/pack && npm run build && npm pack --pack-destination {tmp}/pack"
+  path: "{tmp}/pack/*.tgz"
+  build_id_env: "UI_LEVEL_BUILD_ID"
+clean_room:
+  driver: "npm-tarball"
+  env:
+    UI_LEVEL_NO_DAEMON: "1"
+identity_probe:
+  cmd: "ui-level --version --json"
+  json_field: "buildId"
+scenarios:
+  - id: "tarball-html-positive-check"
+    environment: "clean-npm-tarball-chromium"
+    kind: "positive"
+    cmd: "printf '<!doctype html><html><body style=\"margin:0\"><div id=\"b\" style=\"width:100px;height:40px;background:#1d4ed8\"></div></body></html>' > {tmp}/ref.html && ui-level check --no-daemon --json -a html -s '#b' -r {tmp}/ref.html -t {tmp}/ref.html"
+    expect_exit: 0
+    assert_json:
+      status: "pass"
+  - id: "tarball-html-negative-geometry"
+    environment: "clean-npm-tarball-chromium"
+    kind: "negative"
+    cmd: "printf '<!doctype html><html><body style=\"margin:0\"><div id=\"b\" style=\"width:220px;height:80px;background:#1d4ed8\"></div></body></html>' > {tmp}/diff.html && ui-level check --no-daemon --json -a html -s '#b' -r {tmp}/ref.html -t {tmp}/diff.html"
+    expect_exit: "non-zero"
+    assert_json:
+      status: "fail"

@@ -23,3 +23,24 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
+
+  artifact-gate:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - run: npx playwright-core install --with-deps chromium
+      - run: npm run release:gate
+      - name: Pack verified release tarball
+        run: npm pack --pack-destination dist-release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ui-level-release-tarball
+          path: |
+            dist-release/*.tgz
+            release-gate.json

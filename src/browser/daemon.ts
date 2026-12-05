@@ -15,7 +15,22 @@ export function getDaemonDirectory(): string {
 }
 
 export function getDaemonSocketPath(): string {
+  if (process.env.UI_LEVEL_SOCKET_PATH) {
+    return process.env.UI_LEVEL_SOCKET_PATH;
+  }
   return path.join(getDaemonDirectory(), "d.sock");
+}
+
+function readDaemonBuildId(): string {
+  if (process.env.UI_LEVEL_BUILD_ID) return process.env.UI_LEVEL_BUILD_ID;
+  try {
+    const metaPath = new URL("../build-meta.json", import.meta.url);
+    const meta = JSON.parse(fs.readFileSync(metaPath, "utf8")) as { buildId?: string };
+    if (meta.buildId) return meta.buildId;
+  } catch {
+    // Ignore when build-meta.json is absent
+  }
+  return "dev";
 }
 
 export async function isDaemonRunning(): Promise<boolean> {
@@ -191,7 +206,7 @@ export async function startDaemon(
 
     if (req.method === "GET" && req.url === "/health") {
       res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ status: "ok", pid: process.pid }));
+      res.end(JSON.stringify({ status: "ok", pid: process.pid, buildId: readDaemonBuildId() }));
       return;
     }
 

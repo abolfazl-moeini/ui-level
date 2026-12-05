@@ -46,10 +46,14 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsup && node -e \"require('node:fs').chmodSync('dist/cli.js', 0o755)\"",
+    "build": "tsup && node -e \"const fs=require('fs'),cp=require('child_process');fs.chmodSync('dist/cli.js',0o755);const pkg=JSON.parse(fs.readFileSync('package.json','utf8'));let sha='nogit';try{sha=cp.execSync('git rev-parse --short HEAD').toString().trim()}catch{};const buildId=process.env.UI_LEVEL_BUILD_ID||pkg.version+'-'+sha;fs.writeFileSync('dist/build-meta.json',JSON.stringify({buildId},null,2)+'\\n');\"",
     "typecheck": "tsc --noEmit",
     "pretest": "npm run build",
     "test": "vitest run",
+    "test:fast": "vitest run tests/craft-algorithms.test.ts tests/mutation.test.ts",
+    "test:contract": "vitest run tests/plan-integration.test.ts tests/figwright-bridge.test.ts",
+    "test:e2e": "vitest run tests/issues-remediation.test.ts",
+    "release:gate": "lydian release-gate --config release-gate.yaml --out release-gate.json --strict-release",
     "doctor": "node ./dist/cli.js doctor",
     "prepack": "npm run build"
   },

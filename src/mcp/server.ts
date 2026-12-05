@@ -9,6 +9,7 @@ import { check } from "../index.js";
 import { launchBrowser, resolveBrowserExecutable } from "../browser/resolver.js";
 import { importReferenceSnapshot } from "../snapshot/manager.js";
 import { runDomLayoutLint } from "../lint/dom-layout-lint.js";
+import { runUxAudit } from "../ux/runner.js";
 import { findProjectRoot, startStaticServer } from "../server/static-host.js";
 
 export const McpImportSnapshotSchema = z.object({
@@ -272,6 +273,37 @@ export async function startMcpServer(): Promise<void> {
             required: ["targetUrl"],
           },
         },
+        {
+          name: "level_ux_audit",
+          description:
+            "Run deterministic, zero-LLM UX audit (WCAG contrast, tap targets, focus/obscured controls, density, RTL/Bidi, interactive steps) and return trimmed findings plus optional annotated screenshot paths.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              targetUrl: { type: "string", description: "Target URL or local HTML file path" },
+              root: { type: "string", description: "Optional project root for local files" },
+              storageState: { type: "string", description: "Optional Playwright storageState JSON path" },
+              viewports: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    width: { type: "number" },
+                    height: { type: "number" },
+                  },
+                },
+              },
+              expectedDir: { type: "string", enum: ["rtl", "ltr"], default: "rtl" },
+              expectedFontFamily: { type: "string" },
+              steps: { type: "array", items: { type: "object" } },
+              failOn: { type: "array", items: { type: "string" } },
+              outDir: { type: "string", description: "Optional directory for annotated PNG screenshots" },
+              annotate: { type: "boolean", default: true },
+              cdpInspect: { type: "boolean", default: true },
+            },
+            required: ["targetUrl"],
+          },
+        },
       ],
     };
   });
@@ -393,6 +425,38 @@ export async function startMcpServer(): Promise<void> {
       } finally {
         if (context) await context.close().catch(() => {});
         if (serverInstance) await serverInstance.close().catch(() => {});
+      }
+    }
+
+    if (name === "level_ux_audit") {
+      try {
+        const browser = await getBrowser();
+        const result = await runUxAudit((args || {}) as any, browser);
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                {
+                  ok: result.ok,
+                  summary: result.summary,
+                  score: result.score,
+                  counts: result.counts,
+                  viewports: result.viewports,
+                  annotatedScreenshots: result.annotatedScreenshots,
+                  trimmed: result.trimmed,
+                },
+                null,
+                2
+              ),
+            },
+          ],
+        };
+      } catch (err: any) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: `UX audit error: ${err?.message || "unknown"}` }],
+        };
       }
     }
 
